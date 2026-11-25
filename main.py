@@ -13452,7 +13452,7 @@ def _resolve_pentimento_accession(
         row = cur.fetchone()
         if row:
             return row["study_accession"]
-    cur.execute(PENTIMENTO_RESOLVE_RUNS_SQL, (acc,))
+    cur.execute(PENTIMENTO_RESOLVE_RUNS_SQL, {"acc": acc})
     return acc if cur.fetchone()["linked"] else None
 
 

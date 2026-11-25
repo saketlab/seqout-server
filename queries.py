@@ -7382,7 +7382,8 @@ LIMIT 1;
 PENTIMENTO_RESOLVE_RUNS_SQL = """
 SELECT EXISTS (
     SELECT 1 FROM pentimento_run
-    WHERE study_accession = %s
+    WHERE study_accession IN (
+            SELECT %(acc)s UNION ALL SELECT accession FROM sra_studies WHERE alias = %(acc)s)
       AND COALESCE(gsm_accession, sample_accession) IS NOT NULL
 ) AS linked;
 """
