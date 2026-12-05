@@ -9268,7 +9268,7 @@ def bulk_project_metadata(request: Request, payload: AccessionsRequest):
     summary="Bulk project metadata with flattened samples",
     description=(
         "Return project title/description/overall_design/source plus flattened sample rows "
-        "for project accessions (GSE, SRP, ERP, DRP)."
+        "for project accessions (GSE, SRP, ERP, DRP, CRA, HRA)."
     ),
     operation_id="bulk_project_samples_metadata",
 )
@@ -9282,12 +9282,14 @@ def bulk_project_samples_metadata(request: Request, payload: AccessionsRequest):
             raise HTTPException(400, f"Invalid accession type: {type(acc).__name__}")
         normalized = acc.strip().upper()
         if not (
-            GEO_SERIES_PATTERN.match(normalized) or STUDY_PATTERN.match(normalized)
+            GEO_SERIES_PATTERN.match(normalized)
+            or STUDY_PATTERN.match(normalized)
+            or GSA_STUDY_PATTERN.match(normalized)
         ):
             raise HTTPException(
                 400,
                 f"Unsupported accession for bulk_project_samples_metadata: {acc} "
-                "(expected GSE or SRP/ERP/DRP)",
+                "(expected GSE, SRP/ERP/DRP or CRA/HRA)",
             )
         validated.append(normalized)
 
@@ -9315,7 +9317,11 @@ def bulk_project_samples_metadata(request: Request, payload: AccessionsRequest):
                             "overall_design": project.get("overall_design")
                             if geo
                             else None,
-                            "source": "geo" if geo else "sra",
+                            "source": "geo"
+                            if geo
+                            else "gsa"
+                            if _is_gsa_study(acc)
+                            else "sra",
                             "samples": flatten(cur, acc),
                         }
                     )
