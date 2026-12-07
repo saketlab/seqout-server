@@ -6951,8 +6951,8 @@ _MICROBE_NOT_BACKGROUND = "m.is_background IS NOT TRUE"
 # larger, so is_validated_bacterial's 30% demands far more absolute coverage than
 # the viral tiers. Bacteria get a relaxed 1% tier.
 _MICROBE_LOW_BREADTH = "m.breadth_frac >= 0.01"
-# is_validated_viral / is_viral_evidence carry a taxon-aware policy: endogenous
-# retroviruses (MMTV, MLV, HIV1) are held out of the evidence tier and need the
+# is_validated_viral / is_viral_evidence carry a taxon-aware policy: host-endogenous
+# or lentiviral-vector retroviruses (MMTV, MLV, HIV1, HTLV) are held out of the evidence tier and need the
 # 50% gate, herpesviruses are excluded from both. Backstop on breadth so a
 # herpesvirus above the strict gate still reports.
 _MICROBE_VIRAL_HIGH_BREADTH = "(m.class = 'virus' AND m.breadth_frac >= 0.50)"

@@ -503,7 +503,7 @@ MCP_TOOL_DESCRIPTIONS: dict[str, str] = {
     "get_tissue_microbes": (
         "Paginated/filterable microbial detection rates per `(cohort, tissue, organism)` over Pentimento-"
         "quantified samples (`studies>=2`, `screened>=200`). Use one `cohort` (`human`, `mouse`, `all`) "
-        "at a time. Always flag `is_background`, `class='culture'`, or `is_endogenous` (contamination/host, "
+        "at a time. Always flag `is_background`, `class='culture'`, or `is_endogenous` (contamination or murine endogenous retrovirus, "
         "not infection)."
     ),
     "ontology_term": (

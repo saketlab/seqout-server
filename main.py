@@ -11335,7 +11335,7 @@ def _get_tissue_microbes() -> dict:
         "Contaminants are labelled, not withheld: `is_background` marks an "
         "organism the prevalence sweep flags (E. coli, C. acnes), `class` of "
         "`culture` marks cell-culture organisms such as M. hyorhinis, and "
-        "`is_endogenous` marks retroviruses read off the host genome."
+        "`is_endogenous` marks mouse endogenous retroviruses (MLV, MMTV; murine or retroviral-vector carryover when seen in human)."
     ),
     operation_id="get_tissue_microbes",
 )
