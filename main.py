@@ -1,4 +1,3 @@
-import asyncio
 import csv
 import gzip
 import hashlib
@@ -16,11 +15,8 @@ import shutil
 import threading
 import time
 import zipfile
-from datetime import date, datetime
-from zoneinfo import ZoneInfo
+from datetime import date
 
-import geoip2.database
-import geoip2.errors
 import pandas as pd
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request
@@ -44,7 +40,6 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 from starlette.middleware.base import BaseHTTPMiddleware
 from symspellpy import SymSpell, Verbosity
-from user_agents import parse as parse_ua
 
 from deep_dive import (
     fetch_deep_dive_children,
@@ -872,157 +867,6 @@ limiter = Limiter(key_func=_rate_limit_key)
 api_app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 api_app.state.limiter = limiter
 
-
-_geoip_reader = None
-_geoip_lock = threading.Lock()
-_GEOIP_DB_PATH = os.environ.get("GEOIP_DB_PATH", "/usr/share/GeoIP/GeoLite2-City.mmdb")
-_IST = ZoneInfo("Asia/Kolkata")
-
-
-def _get_daily_salt() -> str:
-    return f"pysradb-{date.today().isoformat()}"
-
-
-def hash_ip(ip: str) -> str:
-    salted = f"{ip}:{_get_daily_salt()}"
-    return hashlib.sha256(salted.encode()).hexdigest()[:16]
-
-
-def get_location_from_ip(ip: str) -> tuple[str | None, str | None]:
-    """Return (country, city) from IP using GeoLite2-City database."""
-    global _geoip_reader
-    with _geoip_lock:
-        if _geoip_reader is None:
-            try:
-                _geoip_reader = geoip2.database.Reader(_GEOIP_DB_PATH)
-            except Exception:
-                logger.debug("GeoIP database not found at %s", _GEOIP_DB_PATH)
-                return None, None
-    try:
-        resp = _geoip_reader.city(ip)
-        return resp.country.name, resp.city.name
-    except (geoip2.errors.AddressNotFoundError, ValueError):
-        return None, None
-    except Exception:
-        return None, None
-
-
-def log_request(
-    method: str,
-    path: str,
-    query_string: str | None,
-    client_ip: str,
-    user_agent: str,
-    accept_language: str,
-    referer: str,
-    status_code: int,
-    response_ms: float,
-    search_query: str | None,
-) -> None:
-    try:
-        client_ip_val = client_ip if client_ip else ""
-        ip_hashed = hash_ip(client_ip_val) if client_ip_val else None
-        country, city = (
-            get_location_from_ip(client_ip_val) if client_ip_val else (None, None)
-        )
-
-        now_ist = datetime.now(_IST)
-
-        ua = parse_ua(user_agent)
-        browser = ua.browser.family if ua.browser.family != "Other" else None
-        browser_version = ua.browser.version_string or None
-        os_name = ua.os.family if ua.os.family != "Other" else None
-        os_version = ua.os.version_string or None
-
-        if ua.is_mobile:
-            device_type = "mobile"
-        elif ua.is_tablet:
-            device_type = "tablet"
-        elif ua.is_bot:
-            device_type = "bot"
-        elif ua.is_pc:
-            device_type = "desktop"
-        else:
-            device_type = "other"
-
-        with pool.connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute("SET timezone = 'Asia/Kolkata'")
-                cur.execute(
-                    """
-                    INSERT INTO request_log
-                        (ts, method, path, query_string, search_query,
-                         status_code, response_ms, ip_address, ip_hash,
-                         country, city,
-                         user_agent_raw, browser, browser_version,
-                         os, os_version, device_type,
-                         accept_language, referer)
-                    VALUES
-                        (%s, %s, %s, %s, %s,
-                         %s, %s, %s, %s,
-                         %s, %s,
-                         %s, %s, %s,
-                         %s, %s, %s,
-                         %s, %s)
-                    """,
-                    (
-                        now_ist,
-                        method,
-                        path,
-                        query_string,
-                        search_query,
-                        status_code,
-                        round(response_ms, 2),
-                        client_ip_val or None,
-                        ip_hashed,
-                        country,
-                        city,
-                        user_agent[:512] if user_agent else None,
-                        browser,
-                        browser_version,
-                        os_name,
-                        os_version,
-                        device_type,
-                        accept_language[:255] or None,
-                        referer[:512] or None,
-                    ),
-                )
-    except Exception:
-        logger.debug("Failed to log request", exc_info=True)
-
-
-class AnalyticsMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next):
-        start = time.perf_counter()
-        response = await call_next(request)
-        response_ms = (time.perf_counter() - start) * 1000
-
-        search_query = request.query_params.get("q")
-        client_ip = request.client.host if request.client else ""
-        user_agent = request.headers.get("user-agent", "")
-        accept_language = request.headers.get("accept-language", "")
-        referer = request.headers.get("referer", "")
-        method = request.method
-        path = request.url.path
-        query_string = str(request.url.query) or None
-
-        asyncio.create_task(
-            asyncio.to_thread(
-                log_request,
-                method,
-                path,
-                query_string,
-                client_ip,
-                user_agent,
-                accept_language,
-                referer,
-                response.status_code,
-                response_ms,
-                search_query,
-            )
-        )
-
-        return response
 
 
 # Middleware is registered on combined_app (below) so it covers
@@ -14648,7 +14492,6 @@ combined_app = FastAPI(
 combined_app.state.limiter = limiter
 combined_app.add_exception_handler(RateLimitExceeded, rate_limit_handler)
 combined_app.add_middleware(EnrichmentDisabledMiddleware)
-combined_app.add_middleware(AnalyticsMiddleware)
 combined_app.add_middleware(SearchHeadersMiddleware)
 combined_app.add_middleware(McpClientIpMiddleware)
 
